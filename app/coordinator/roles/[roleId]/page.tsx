@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { addCandidateAction } from "@/app/coordinator/candidates/actions";
 import {
   addEvaluationAreaAction,
   addRoundAction
@@ -35,6 +36,13 @@ export default async function RoleDetailPage({
       evaluationAreas: {
         orderBy: { name: "asc" }
       },
+      candidates: {
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        include: {
+          currentRound: true
+        }
+      },
       _count: {
         select: { candidates: true }
       }
@@ -49,6 +57,7 @@ export default async function RoleDetailPage({
   const isLocked = await roleHasSubmittedFeedback(role.id);
   const addRoundForRole = addRoundAction.bind(null, role.id);
   const addEvaluationAreaForRole = addEvaluationAreaAction.bind(null, role.id);
+  const addCandidateForRole = addCandidateAction.bind(null, role.id);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -204,6 +213,102 @@ export default async function RoleDetailPage({
           ) : null}
         </section>
       </div>
+
+      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-950">Candidates</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Candidates start at the first round and move through this role's pipeline.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 overflow-hidden rounded-md border border-slate-200">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-4 py-3 font-medium">Candidate</th>
+                <th className="px-4 py-3 font-medium">Stage</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {role.candidates.map((candidate) => (
+                <tr className="border-t border-slate-200" key={candidate.id}>
+                  <td className="px-4 py-3">
+                    <Link
+                      className="font-medium text-blue-700"
+                      href={`/coordinator/candidates/${candidate.id}`}
+                    >
+                      {candidate.name}
+                    </Link>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {candidate.email || "No email provided"}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3">{candidate.currentRound.name}</td>
+                  <td className="px-4 py-3">{candidate.status}</td>
+                  <td className="px-4 py-3">
+                    {new Intl.DateTimeFormat("en", {
+                      dateStyle: "medium"
+                    }).format(candidate.createdAt)}
+                  </td>
+                </tr>
+              ))}
+              {role.candidates.length === 0 ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-slate-500" colSpan={4}>
+                    No candidates yet.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+
+        {role.status === "Open" ? (
+          <form action={addCandidateForRole} className="mt-5 grid gap-3 border-t border-slate-200 pt-5">
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="text-sm font-medium text-slate-800">
+                Candidate name
+                <input
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  name="name"
+                  required
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-800">
+                Email
+                <input
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  name="email"
+                  type="email"
+                />
+              </label>
+            </div>
+            <label className="text-sm font-medium text-slate-800">
+              Notes
+              <textarea
+                className="mt-1 min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                name="notes"
+                placeholder="Resume link, sourcing notes, or context for the loop"
+              />
+            </label>
+            <button
+              className="w-fit rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white"
+              type="submit"
+            >
+              Add candidate
+            </button>
+          </form>
+        ) : (
+          <p className="mt-5 border-t border-slate-200 pt-5 text-sm text-slate-600">
+            Candidates can only be added while the role is open.
+          </p>
+        )}
+      </section>
     </main>
   );
 }
