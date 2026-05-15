@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleStatus {
+  Open
+  Closed
+}
+
+enum CandidateStatus {
+  Active
+  Hired
+  Rejected
+  Withdrawn
+}
+
+enum InterviewStatus {
+  Scheduled
+  Completed
+  Cancelled
+}
+
+enum Recommendation {
+  StrongNo
+  No
+  LeanNo
+  LeanYes
+  Yes
+  StrongYes
+}
+
+model User {
+  id              String      @id @default(cuid())
+  name            String
+  email           String      @unique
+  passwordHash    String
+  isCoordinator   Boolean     @default(false)
+  isInterviewer   Boolean     @default(false)
+  createdAt       DateTime    @default(now())
+  sessions        Session[]
+  managedRoles    JobRole[]   @relation("RoleCoordinator")
+  createdInterviews Interview[] @relation("InterviewCreator")
+  assignedInterviews Interview[] @relation("InterviewAssignee")
+  feedback        Feedback[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model JobRole {
+  id              String           @id @default(cuid())
+  title           String
+  description     String
+  status          RoleStatus       @default(Open)
+  coordinatorId   String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  coordinator     User             @relation("RoleCoordinator", fields: [coordinatorId], references: [id])
+  rounds          Round[]
+  evaluationAreas EvaluationArea[]
+  candidates      Candidate[]
+
+  @@index([coordinatorId, status])
+}
+
+model Round {
+  id              String      @id @default(cuid())
+  roleId          String
+  name            String
+  order           Int
+  durationMinutes Int
+  role            JobRole     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  candidates      Candidate[] @relation("CandidateCurrentRound")
+  interviews      Interview[]
+
+  @@unique([roleId, order])
+  @@index([roleId])
+}
+
+model EvaluationArea {
+  id          String           @id @default(cuid())
+  roleId      String
+  name        String
+  rubric      String
+  role        JobRole          @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  ratings     FeedbackRating[]
+
+  @@index([roleId])
+}
+
+model Candidate {
+  id             String          @id @default(cuid())
+  roleId         String
+  name           String
+  email          String?
+  notes          String?
+  currentRoundId String
+  status         CandidateStatus @default(Active)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  role           JobRole         @relation(fields: [roleId], references: [id])
+  currentRound   Round           @relation("CandidateCurrentRound", fields: [currentRoundId], references: [id])
+  interviews     Interview[]
+
+  @@index([roleId, status])
+  @@index([currentRoundId])
+}
+
+model Interview {
+  id              String          @id @default(cuid())
+  candidateId     String
+  roundId         String
+  interviewerId   String
+  scheduledAt     DateTime
+  durationMinutes Int
+  status          InterviewStatus @default(Scheduled)
+  createdById     String
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  candidate       Candidate       @relation(fields: [candidateId], references: [id])
+  round           Round           @relation(fields: [roundId], references: [id])
+  interviewer     User            @relation("InterviewAssignee", fields: [interviewerId], references: [id])
+  createdBy       User            @relation("InterviewCreator", fields: [createdById], references: [id])
+  feedback        Feedback?
+
+  @@index([candidateId, roundId])
+  @@index([interviewerId, scheduledAt])
+  @@index([status, scheduledAt])
+}
+
+model Feedback {
+  id             String          @id @default(cuid())
+  interviewId    String          @unique
+  interviewerId  String
+  recommendation Recommendation
+  comments       String
+  submittedAt    DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  interview      Interview       @relation(fields: [interviewId], references: [id])
+  interviewer    User            @relation(fields: [interviewerId], references: [id])
+  ratings        FeedbackRating[]
+
+  @@index([interviewerId])
+}
+
+model FeedbackRating {
+  id               String         @id @default(cuid())
+  feedbackId       String
+  evaluationAreaId String
+  rating           Int?
+  feedback         Feedback       @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  evaluationArea   EvaluationArea @relation(fields: [evaluationAreaId], references: [id])
+
+  @@unique([feedbackId, evaluationAreaId])
+}
