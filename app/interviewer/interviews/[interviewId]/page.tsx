@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { submitFeedbackAction } from "@/app/interviewer/interviews/actions";
+import {
+  submitFeedbackAction,
+  updateFeedbackAction
+} from "@/app/interviewer/interviews/actions";
 import { requireInterviewerUser } from "@/lib/auth";
 import { recommendations } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
@@ -13,6 +16,7 @@ type InterviewDetailPageProps = {
   searchParams?: Promise<{
     error?: string;
     submitted?: string;
+    edited?: string;
   }>;
 };
 
@@ -65,8 +69,19 @@ export default async function InterviewDetailPage({
     interview.status === "Scheduled" &&
     !interview.feedback &&
     interview.scheduledAt.getTime() <= Date.now();
+  const canEdit =
+    Boolean(interview.feedback) &&
+    interview.candidate.status === "Active" &&
+    interview.candidate.currentRoundId === interview.roundId;
   const isFuture = interview.scheduledAt.getTime() > Date.now();
   const submitFeedbackForInterview = submitFeedbackAction.bind(null, interview.id);
+  const updateFeedbackForInterview = updateFeedbackAction.bind(null, interview.id);
+  const existingRatings = new Map(
+    interview.feedback?.ratings.map((rating) => [
+      rating.evaluationAreaId,
+      rating.rating === null ? "Not assessed" : String(rating.rating)
+    ]) ?? []
+  );
 
   return (
     <main className="mx-auto w-full max-w-4xl px-6 py-8">
@@ -105,6 +120,12 @@ export default async function InterviewDetailPage({
         </div>
       ) : null}
 
+      {query?.edited ? (
+        <div className="mt-5 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          Feedback updated successfully.
+        </div>
+      ) : null}
+
       {isFuture ? (
         <div className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Feedback can be submitted only after the scheduled interview time has passed.
@@ -132,7 +153,16 @@ export default async function InterviewDetailPage({
 
       {interview.feedback ? (
         <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">
-          <h2 className="text-lg font-semibold text-slate-950">Submitted feedback</h2>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-950">Submitted feedback</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                {canEdit
+                  ? "You can edit this feedback while the candidate remains active on this round."
+                  : "This feedback is read-only because the candidate has moved on or is no longer active."}
+              </p>
+            </div>
+          </div>
           <p className="mt-3 text-sm font-medium text-slate-900">
             Recommendation: {recommendationLabel(interview.feedback.recommendation)}
           </p>
@@ -149,6 +179,71 @@ export default async function InterviewDetailPage({
               </div>
             ))}
           </div>
+          {canEdit ? (
+            <form action={updateFeedbackForInterview} className="mt-6 space-y-5 border-t border-slate-200 pt-5">
+              <h3 className="text-base font-semibold text-slate-950">Edit feedback</h3>
+              <div className="divide-y divide-slate-200 rounded-md border border-slate-200">
+                {interview.candidate.role.evaluationAreas.map((area) => (
+                  <div className="grid gap-3 px-4 py-4 md:grid-cols-[1fr_180px]" key={area.id}>
+                    <div>
+                      <p className="font-medium text-slate-950">{area.name}</p>
+                      <p className="mt-1 text-sm leading-6 text-slate-600">
+                        {area.rubric || "No rubric guidance provided."}
+                      </p>
+                    </div>
+                    <label className="text-sm font-medium text-slate-800">
+                      Rating
+                      <select
+                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+                        defaultValue={existingRatings.get(area.id) ?? "Not assessed"}
+                        name={`rating-${area.id}`}
+                        required
+                      >
+                        <option value="Not assessed">Not assessed</option>
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                        <option value="5">5</option>
+                      </select>
+                    </label>
+                  </div>
+                ))}
+              </div>
+
+              <label className="block text-sm font-medium text-slate-800">
+                Overall recommendation
+                <select
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  defaultValue={interview.feedback.recommendation}
+                  name="recommendation"
+                  required
+                >
+                  {recommendations.map((recommendation) => (
+                    <option key={recommendation} value={recommendation}>
+                      {recommendationLabel(recommendation)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block text-sm font-medium text-slate-800">
+                Overall comments
+                <textarea
+                  className="mt-1 min-h-28 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  defaultValue={interview.feedback.comments}
+                  name="comments"
+                />
+              </label>
+
+              <button
+                className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white"
+                type="submit"
+              >
+                Save feedback changes
+              </button>
+            </form>
+          ) : null}
         </section>
       ) : (
         <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">

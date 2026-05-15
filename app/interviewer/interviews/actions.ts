@@ -1,6 +1,6 @@
 "use server";
 
-import { InterviewStatus, Recommendation } from "@prisma/client";
+import { CandidateStatus, InterviewStatus, Recommendation } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireInterviewerUser } from "@/lib/auth";
@@ -100,4 +100,87 @@ export async function submitFeedbackAction(interviewId: string, formData: FormDa
 
   revalidatePath(detailPath);
   redirect(`${detailPath}?submitted=1`);
+}
+
+export async function updateFeedbackAction(interviewId: string, formData: FormData) {
+  const user = await requireInterviewerUser();
+  const detailPath = `/interviewer/interviews/${interviewId}`;
+
+  const interview = await prisma.interview.findUniqueOrThrow({
+    where: { id: interviewId },
+    include: {
+      feedback: true,
+      candidate: {
+        include: {
+          role: {
+            include: {
+              evaluationAreas: {
+                orderBy: { name: "asc" }
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  requireAssignedInterviewer(user, interview);
+
+  if (!interview.feedback) {
+    redirectWithError(detailPath, "Feedback has not been submitted yet.");
+  }
+
+  if (interview.candidate.status !== CandidateStatus.Active) {
+    redirectWithError(
+      detailPath,
+      "Feedback is read-only because the candidate is no longer active."
+    );
+  }
+
+  if (interview.candidate.currentRoundId !== interview.roundId) {
+    redirectWithError(
+      detailPath,
+      "Feedback is read-only because the candidate has advanced past this round."
+    );
+  }
+
+  const ratings = interview.candidate.role.evaluationAreas.map((area) => ({
+    evaluationAreaId: area.id,
+    rating: parseRating(String(formData.get(`rating-${area.id}`) ?? ""))
+  }));
+
+  const parsed = feedbackSchema.safeParse({
+    recommendation: formData.get("recommendation"),
+    comments: formData.get("comments") ?? "",
+    ratings
+  });
+
+  if (!parsed.success) {
+    redirectWithError(detailPath, parsed.error.issues[0]?.message ?? "Invalid feedback.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.feedback.update({
+      where: { id: interview.feedback!.id },
+      data: {
+        recommendation: parsed.data.recommendation as Recommendation,
+        comments: parsed.data.comments
+      }
+    });
+
+    await tx.feedbackRating.deleteMany({
+      where: { feedbackId: interview.feedback!.id }
+    });
+
+    await tx.feedbackRating.createMany({
+      data: parsed.data.ratings.map((rating) => ({
+        feedbackId: interview.feedback!.id,
+        evaluationAreaId: rating.evaluationAreaId,
+        rating: rating.rating === "Not assessed" ? null : rating.rating
+      }))
+    });
+  });
+
+  revalidatePath(detailPath);
+  redirect(`${detailPath}?edited=1`);
 }
