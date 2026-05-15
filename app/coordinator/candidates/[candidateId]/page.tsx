@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import {
+  cancelInterviewAction,
+  scheduleInterviewAction
+} from "@/app/coordinator/interviews/actions";
 import { requireCoordinatorUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { requireRoleCoordinator } from "@/lib/permissions";
@@ -8,52 +12,73 @@ type CandidateDetailPageProps = {
   params: Promise<{
     candidateId: string;
   }>;
+  searchParams?: Promise<{
+    error?: string;
+    warning?: string;
+    scheduled?: string;
+  }>;
 };
 
-export default async function CandidateDetailPage({ params }: CandidateDetailPageProps) {
+export default async function CandidateDetailPage({
+  params,
+  searchParams
+}: CandidateDetailPageProps) {
   const user = await requireCoordinatorUser();
   const { candidateId } = await params;
+  const query = await searchParams;
 
-  const candidate = await prisma.candidate.findUnique({
-    where: { id: candidateId },
-    include: {
-      role: {
-        include: {
-          rounds: {
-            orderBy: { order: "asc" }
-          }
-        }
-      },
-      currentRound: true,
-      interviews: {
-        orderBy: { scheduledAt: "asc" },
-        include: {
-          round: true,
-          interviewer: {
-            select: {
-              name: true,
-              email: true
+  const [candidate, interviewers] = await Promise.all([
+    prisma.candidate.findUnique({
+      where: { id: candidateId },
+      include: {
+        role: {
+          include: {
+            rounds: {
+              orderBy: { order: "asc" }
             }
-          },
-          feedback: {
-            include: {
-              ratings: {
-                include: {
-                  evaluationArea: true
+          }
+        },
+        currentRound: true,
+        interviews: {
+          orderBy: { scheduledAt: "asc" },
+          include: {
+            round: true,
+            interviewer: {
+              select: {
+                name: true,
+                email: true
+              }
+            },
+            feedback: {
+              include: {
+                ratings: {
+                  include: {
+                    evaluationArea: true
+                  }
                 }
               }
             }
           }
         }
       }
-    }
-  });
+    }),
+    prisma.user.findMany({
+      where: { isInterviewer: true },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        email: true
+      }
+    })
+  ]);
 
   if (!candidate) {
     notFound();
   }
 
   requireRoleCoordinator(user, candidate.role);
+  const scheduleInterviewForCandidate = scheduleInterviewAction.bind(null, candidate.id);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -76,6 +101,24 @@ export default async function CandidateDetailPage({ params }: CandidateDetailPag
           {candidate.status}
         </div>
       </div>
+
+      {query?.error ? (
+        <div className="mt-5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {query.error}
+        </div>
+      ) : null}
+
+      {query?.warning ? (
+        <div className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {query.warning}
+        </div>
+      ) : null}
+
+      {query?.scheduled ? (
+        <div className="mt-5 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          Interview scheduled successfully.
+        </div>
+      ) : null}
 
       {candidate.notes ? (
         <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">
@@ -117,7 +160,7 @@ export default async function CandidateDetailPage({ params }: CandidateDetailPag
           <div>
             <h2 className="text-lg font-semibold text-slate-950">Interviews and feedback</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Scheduling and feedback submission will be wired in the next steps.
+              Schedule interviews for the candidate's current round and review feedback as it comes in.
             </p>
           </div>
         </div>
@@ -140,6 +183,16 @@ export default async function CandidateDetailPage({ params }: CandidateDetailPag
                   {interview.status}
                 </span>
               </div>
+              {interview.status === "Scheduled" && !interview.feedback ? (
+                <form action={cancelInterviewAction.bind(null, interview.id)} className="mt-3">
+                  <button
+                    className="rounded-md border border-red-200 px-3 py-2 text-xs font-medium text-red-700"
+                    type="submit"
+                  >
+                    Cancel interview
+                  </button>
+                </form>
+              ) : null}
               {interview.feedback ? (
                 <div className="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-700">
                   <p className="font-medium">Recommendation: {interview.feedback.recommendation}</p>
@@ -152,6 +205,67 @@ export default async function CandidateDetailPage({ params }: CandidateDetailPag
             <p className="py-6 text-sm text-slate-500">No interviews scheduled yet.</p>
           ) : null}
         </div>
+
+        {candidate.status === "Active" ? (
+          <form
+            action={scheduleInterviewForCandidate}
+            className="mt-5 grid gap-3 border-t border-slate-200 pt-5"
+          >
+            <h3 className="text-base font-semibold text-slate-950">
+              Schedule current round interview
+            </h3>
+            <p className="text-sm text-slate-600">
+              This will schedule the interview for {candidate.currentRound.name}.
+            </p>
+            <div className="grid gap-3 md:grid-cols-3">
+              <label className="text-sm font-medium text-slate-800">
+                Date and time
+                <input
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  name="scheduledAt"
+                  required
+                  type="datetime-local"
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-800">
+                Duration
+                <input
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  defaultValue={candidate.currentRound.durationMinutes}
+                  min={1}
+                  name="durationMinutes"
+                  required
+                  type="number"
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-800">
+                Interviewer
+                <select
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  name="interviewerId"
+                  required
+                >
+                  <option value="">Select interviewer</option>
+                  {interviewers.map((interviewer) => (
+                    <option key={interviewer.id} value={interviewer.id}>
+                      {interviewer.name} ({interviewer.email})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <button
+              className="w-fit rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white"
+              type="submit"
+            >
+              Schedule interview
+            </button>
+          </form>
+        ) : (
+          <p className="mt-5 border-t border-slate-200 pt-5 text-sm text-slate-600">
+            This candidate is no longer active, so new interviews cannot be scheduled.
+          </p>
+        )}
       </section>
     </main>
   );

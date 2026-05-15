@@ -46,7 +46,10 @@ export const candidateSchema = z.object({
 });
 
 export const scheduleInterviewSchema = z.object({
-  scheduledAt: z.coerce.date(),
+  scheduledAt: z.coerce.date({
+    required_error: "Interview date and time are required.",
+    invalid_type_error: "Enter a valid interview date and time."
+  }),
   durationMinutes: z.coerce.number().int().positive("Duration must be positive."),
   interviewerId: requiredText("Interviewer")
 });
