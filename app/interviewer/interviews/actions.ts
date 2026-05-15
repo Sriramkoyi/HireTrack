@@ -49,7 +49,16 @@ export async function submitFeedbackAction(interviewId: string, formData: FormDa
     redirectWithError(detailPath, "Feedback has already been submitted for this interview.");
   }
 
-  assertInterviewCanReceiveFeedback(interview.scheduledAt, interview.status);
+  try {
+    assertInterviewCanReceiveFeedback(interview.scheduledAt, interview.status);
+  } catch (error) {
+    redirectWithError(
+      detailPath,
+      error instanceof Error
+        ? error.message
+        : "Feedback can only be submitted after the scheduled interview time."
+    );
+  }
 
   if (interview.candidate.role.evaluationAreas.length === 0) {
     redirectWithError(detailPath, "This role has no evaluation areas to score.");

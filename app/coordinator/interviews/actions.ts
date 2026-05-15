@@ -37,7 +37,12 @@ export async function scheduleInterviewAction(candidateId: string, formData: For
   });
 
   requireRoleCoordinator(user, candidate.role);
-  assertCandidateIsActive(candidate.status);
+
+  try {
+    assertCandidateIsActive(candidate.status);
+  } catch (error) {
+    redirectWithError(detailPath, error instanceof Error ? error.message : "Candidate is not active.");
+  }
 
   const parsed = scheduleInterviewSchema.safeParse({
     scheduledAt: formData.get("scheduledAt"),
@@ -49,7 +54,14 @@ export async function scheduleInterviewAction(candidateId: string, formData: For
     redirectWithError(detailPath, parsed.error.issues[0]?.message ?? "Invalid interview.");
   }
 
-  assertScheduledAtIsFuture(parsed.data.scheduledAt);
+  try {
+    assertScheduledAtIsFuture(parsed.data.scheduledAt);
+  } catch (error) {
+    redirectWithError(
+      detailPath,
+      error instanceof Error ? error.message : "Interview date and time must be in the future."
+    );
+  }
 
   const interviewer = await prisma.user.findUnique({
     where: { id: parsed.data.interviewerId },
@@ -114,7 +126,15 @@ export async function cancelInterviewAction(interviewId: string) {
   });
 
   requireRoleCoordinator(user, interview.candidate.role);
-  assertInterviewCanBeCancelled(interview.status, Boolean(interview.feedback));
+
+  try {
+    assertInterviewCanBeCancelled(interview.status, Boolean(interview.feedback));
+  } catch (error) {
+    redirectWithError(
+      `/coordinator/candidates/${interview.candidateId}`,
+      error instanceof Error ? error.message : "Interview cannot be cancelled."
+    );
+  }
 
   await prisma.interview.update({
     where: { id: interview.id },

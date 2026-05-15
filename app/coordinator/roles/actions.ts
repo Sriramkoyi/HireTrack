@@ -45,7 +45,15 @@ export async function addRoundAction(roleId: string, formData: FormData) {
   });
 
   requireRoleCoordinator(user, role);
-  await assertRoleConfigurationIsUnlocked(role.id);
+
+  try {
+    await assertRoleConfigurationIsUnlocked(role.id);
+  } catch (error) {
+    redirectWithError(
+      `/coordinator/roles/${roleId}`,
+      error instanceof Error ? error.message : "Role configuration is locked."
+    );
+  }
 
   const parsed = roundSchema.safeParse({
     name: formData.get("name"),
@@ -94,7 +102,15 @@ export async function addEvaluationAreaAction(roleId: string, formData: FormData
   });
 
   requireRoleCoordinator(user, role);
-  await assertRoleConfigurationIsUnlocked(role.id);
+
+  try {
+    await assertRoleConfigurationIsUnlocked(role.id);
+  } catch (error) {
+    redirectWithError(
+      `/coordinator/roles/${roleId}`,
+      error instanceof Error ? error.message : "Role configuration is locked."
+    );
+  }
 
   const parsed = evaluationAreaSchema.safeParse({
     name: formData.get("name"),
