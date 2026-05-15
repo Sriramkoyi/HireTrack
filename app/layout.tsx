@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Interview Scheduling Platform",
+  title: "HireTrack",
   description: "Structured interview scheduling and feedback workflow"
 };
 

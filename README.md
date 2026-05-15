@@ -1,4 +1,4 @@
-# Interview Scheduling Platform
+# HireTrack
 
 Hackathon implementation for a structured interview scheduling and feedback workflow.
 
