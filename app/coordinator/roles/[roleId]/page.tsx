@@ -1,0 +1,209 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  addEvaluationAreaAction,
+  addRoundAction
+} from "@/app/coordinator/roles/actions";
+import { requireCoordinatorUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { requireRoleCoordinator } from "@/lib/permissions";
+import { roleHasSubmittedFeedback } from "@/lib/role-locks";
+
+type RoleDetailPageProps = {
+  params: Promise<{
+    roleId: string;
+  }>;
+  searchParams?: Promise<{
+    error?: string;
+  }>;
+};
+
+export default async function RoleDetailPage({
+  params,
+  searchParams
+}: RoleDetailPageProps) {
+  const user = await requireCoordinatorUser();
+  const { roleId } = await params;
+  const query = await searchParams;
+
+  const role = await prisma.jobRole.findUnique({
+    where: { id: roleId },
+    include: {
+      rounds: {
+        orderBy: { order: "asc" }
+      },
+      evaluationAreas: {
+        orderBy: { name: "asc" }
+      },
+      _count: {
+        select: { candidates: true }
+      }
+    }
+  });
+
+  if (!role) {
+    notFound();
+  }
+
+  requireRoleCoordinator(user, role);
+  const isLocked = await roleHasSubmittedFeedback(role.id);
+  const addRoundForRole = addRoundAction.bind(null, role.id);
+  const addEvaluationAreaForRole = addEvaluationAreaAction.bind(null, role.id);
+
+  return (
+    <main className="mx-auto w-full max-w-6xl px-6 py-8">
+      <Link className="text-sm font-medium text-blue-700" href="/coordinator/roles">
+        Back to roles
+      </Link>
+
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-slate-500">{role.status}</p>
+          <h1 className="mt-1 text-2xl font-semibold text-slate-950">{role.title}</h1>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
+            {role.description || "No description provided."}
+          </p>
+        </div>
+        <div className="rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+          {role._count.candidates} candidates
+        </div>
+      </div>
+
+      {query?.error ? (
+        <div className="mt-5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {query.error}
+        </div>
+      ) : null}
+
+      {isLocked ? (
+        <div className="mt-5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Rounds and evaluation areas are locked because feedback has already been submitted for
+          this role.
+        </div>
+      ) : null}
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-950">Interview rounds</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Positive, unique order values define the candidate progression.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 divide-y divide-slate-200">
+            {role.rounds.map((round) => (
+              <div className="flex items-center justify-between gap-4 py-3" key={round.id}>
+                <div>
+                  <p className="font-medium text-slate-950">
+                    {round.order}. {round.name}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">{round.durationMinutes} minutes</p>
+                </div>
+              </div>
+            ))}
+            {role.rounds.length === 0 ? (
+              <p className="py-6 text-sm text-slate-500">No rounds yet.</p>
+            ) : null}
+          </div>
+
+          {!isLocked ? (
+            <form action={addRoundForRole} className="mt-5 grid gap-3 border-t border-slate-200 pt-5">
+              <label className="text-sm font-medium text-slate-800">
+                Round name
+                <input
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  name="name"
+                  placeholder="Technical"
+                  required
+                />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-medium text-slate-800">
+                  Order
+                  <input
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                    min={1}
+                    name="order"
+                    required
+                    type="number"
+                  />
+                </label>
+                <label className="text-sm font-medium text-slate-800">
+                  Duration
+                  <input
+                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                    min={1}
+                    name="durationMinutes"
+                    required
+                    type="number"
+                  />
+                </label>
+              </div>
+              <button
+                className="w-fit rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white"
+                type="submit"
+              >
+                Add round
+              </button>
+            </form>
+          ) : null}
+        </section>
+
+        <section className="rounded-lg border border-slate-200 bg-white p-5">
+          <h2 className="text-lg font-semibold text-slate-950">Evaluation areas</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            These role-scoped areas are used on every feedback form for this role.
+          </p>
+
+          <div className="mt-5 divide-y divide-slate-200">
+            {role.evaluationAreas.map((area) => (
+              <div className="py-3" key={area.id}>
+                <p className="font-medium text-slate-950">{area.name}</p>
+                <p className="mt-1 text-sm leading-6 text-slate-600">
+                  {area.rubric || "No rubric guidance provided."}
+                </p>
+              </div>
+            ))}
+            {role.evaluationAreas.length === 0 ? (
+              <p className="py-6 text-sm text-slate-500">No evaluation areas yet.</p>
+            ) : null}
+          </div>
+
+          {!isLocked ? (
+            <form
+              action={addEvaluationAreaForRole}
+              className="mt-5 grid gap-3 border-t border-slate-200 pt-5"
+            >
+              <label className="text-sm font-medium text-slate-800">
+                Area name
+                <input
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  name="name"
+                  placeholder="System design"
+                  required
+                />
+              </label>
+              <label className="text-sm font-medium text-slate-800">
+                Rubric guidance
+                <textarea
+                  className="mt-1 min-h-24 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
+                  name="rubric"
+                  placeholder="What should interviewers look for?"
+                />
+              </label>
+              <button
+                className="w-fit rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white"
+                type="submit"
+              >
+                Add evaluation area
+              </button>
+            </form>
+          ) : null}
+        </section>
+      </div>
+    </main>
+  );
+}

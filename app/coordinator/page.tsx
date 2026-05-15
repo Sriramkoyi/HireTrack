@@ -1,5 +1,6 @@
 import { logoutAction } from "@/app/auth/actions";
 import { requireCoordinatorUser } from "@/lib/auth";
+import Link from "next/link";
 
 export default async function CoordinatorDashboardPage() {
   const user = await requireCoordinatorUser();
@@ -21,6 +22,17 @@ export default async function CoordinatorDashboardPage() {
             Sign out
           </button>
         </form>
+      </div>
+      <div className="mt-8 grid gap-4 md:grid-cols-3">
+        <Link
+          className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-300"
+          href="/coordinator/roles"
+        >
+          <h2 className="text-base font-semibold text-slate-950">Job roles</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            Create roles, define interview rounds, and set evaluation rubrics.
+          </p>
+        </Link>
       </div>
     </main>
   );
