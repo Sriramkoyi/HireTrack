@@ -197,6 +197,21 @@ export default async function CandidateDetailPage({
                 <div className="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-700">
                   <p className="font-medium">Recommendation: {interview.feedback.recommendation}</p>
                   <p className="mt-2 whitespace-pre-wrap">{interview.feedback.comments}</p>
+                  <div className="mt-3 grid gap-2 md:grid-cols-2">
+                    {interview.feedback.ratings.map((rating) => (
+                      <div
+                        className="rounded-md border border-slate-200 bg-white px-3 py-2"
+                        key={rating.id}
+                      >
+                        <p className="text-xs font-medium text-slate-500">
+                          {rating.evaluationArea.name}
+                        </p>
+                        <p className="mt-1 text-sm text-slate-800">
+                          {rating.rating ?? "Not assessed"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : null}
             </div>

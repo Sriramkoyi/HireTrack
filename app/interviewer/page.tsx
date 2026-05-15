@@ -2,6 +2,7 @@ import { logoutAction } from "@/app/auth/actions";
 import { requireInterviewerUser } from "@/lib/auth";
 import { defaultPageSize } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import Link from "next/link";
 
 type InterviewerDashboardPageProps = {
   searchParams?: Promise<{
@@ -120,7 +121,14 @@ export default async function InterviewerDashboardPage({
                     timeStyle: "short"
                   }).format(interview.scheduledAt)}
                 </td>
-                <td className="px-4 py-3">{interview.candidate.name}</td>
+                <td className="px-4 py-3">
+                  <Link
+                    className="font-medium text-blue-700"
+                    href={`/interviewer/interviews/${interview.id}`}
+                  >
+                    {interview.candidate.name}
+                  </Link>
+                </td>
                 <td className="px-4 py-3">{interview.candidate.role.title}</td>
                 <td className="px-4 py-3">{interview.round.name}</td>
                 <td className="px-4 py-3">{interview.status}</td>
