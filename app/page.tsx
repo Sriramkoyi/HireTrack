@@ -32,20 +32,6 @@ export default function HomePage() {
             Coordinators define role-specific rounds and rubrics, interviewers submit structured
             feedback, and candidate decisions stay tied to the actual signal.
           </p>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              className="rounded-md bg-blue-700 px-5 py-3 text-sm font-medium text-white shadow-sm shadow-blue-700/20"
-              href="/login"
-            >
-              Sign in
-            </Link>
-            <Link
-              className="rounded-md border border-slate-300 bg-white px-5 py-3 text-sm font-medium text-slate-900 shadow-sm"
-              href="/register"
-            >
-              Create account
-            </Link>
-          </div>
         </section>
 
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-xl shadow-slate-200/70">
