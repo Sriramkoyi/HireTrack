@@ -1,5 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CandidateStatus } from "@prisma/client";
+import {
+  advanceCandidateAction,
+  setCandidateTerminalStatusAction
+} from "@/app/coordinator/candidates/actions";
 import {
   cancelInterviewAction,
   scheduleInterviewAction
@@ -16,6 +21,8 @@ type CandidateDetailPageProps = {
     error?: string;
     warning?: string;
     scheduled?: string;
+    advanced?: string;
+    decision?: string;
   }>;
 };
 
@@ -79,6 +86,31 @@ export default async function CandidateDetailPage({
 
   requireRoleCoordinator(user, candidate.role);
   const scheduleInterviewForCandidate = scheduleInterviewAction.bind(null, candidate.id);
+  const advanceCandidate = advanceCandidateAction.bind(null, candidate.id);
+  const markHired = setCandidateTerminalStatusAction.bind(
+    null,
+    candidate.id,
+    CandidateStatus.Hired
+  );
+  const markRejected = setCandidateTerminalStatusAction.bind(
+    null,
+    candidate.id,
+    CandidateStatus.Rejected
+  );
+  const markWithdrawn = setCandidateTerminalStatusAction.bind(
+    null,
+    candidate.id,
+    CandidateStatus.Withdrawn
+  );
+  const completedCurrentRoundFeedback = candidate.interviews.filter(
+    (interview) =>
+      interview.roundId === candidate.currentRoundId &&
+      interview.status === "Completed" &&
+      interview.feedback
+  ).length;
+  const nextRound = candidate.role.rounds.find(
+    (round) => round.order > candidate.currentRound.order
+  );
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -120,6 +152,18 @@ export default async function CandidateDetailPage({
         </div>
       ) : null}
 
+      {query?.advanced ? (
+        <div className="mt-5 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          Candidate advanced to the next round.
+        </div>
+      ) : null}
+
+      {query?.decision ? (
+        <div className="mt-5 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          Candidate marked {query.decision}. Remaining scheduled interviews were cancelled.
+        </div>
+      ) : null}
+
       {candidate.notes ? (
         <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-semibold text-slate-950">Notes</h2>
@@ -153,6 +197,66 @@ export default async function CandidateDetailPage({
             );
           })}
         </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-slate-950">Decision controls</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Advance requires at least one completed feedback entry for the current round.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          {candidate.status === "Active" ? (
+            <>
+              <form action={advanceCandidate}>
+                <button
+                  className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={completedCurrentRoundFeedback === 0 || !nextRound}
+                  type="submit"
+                >
+                  Advance to next round
+                </button>
+              </form>
+              <form action={markHired}>
+                <button
+                  className="rounded-md border border-green-300 px-4 py-2 text-sm font-medium text-green-700"
+                  type="submit"
+                >
+                  Mark hired
+                </button>
+              </form>
+              <form action={markRejected}>
+                <button
+                  className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700"
+                  type="submit"
+                >
+                  Reject
+                </button>
+              </form>
+              <form action={markWithdrawn}>
+                <button
+                  className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                  type="submit"
+                >
+                  Mark withdrawn
+                </button>
+              </form>
+            </>
+          ) : (
+            <p className="text-sm text-slate-600">
+              This candidate is terminal. No further pipeline decisions are available.
+            </p>
+          )}
+        </div>
+        {candidate.status === "Active" && completedCurrentRoundFeedback === 0 ? (
+          <p className="mt-3 text-sm text-amber-700">
+            Complete feedback for {candidate.currentRound.name} before advancing.
+          </p>
+        ) : null}
+        {candidate.status === "Active" && completedCurrentRoundFeedback > 0 && !nextRound ? (
+          <p className="mt-3 text-sm text-amber-700">
+            This is the final round. Use a terminal decision instead of advancing.
+          </p>
+        ) : null}
       </section>
 
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-5">

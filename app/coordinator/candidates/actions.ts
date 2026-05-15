@@ -1,6 +1,6 @@
 "use server";
 
-import { RoleStatus } from "@prisma/client";
+import { CandidateStatus, InterviewStatus, RoleStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireCoordinatorUser } from "@/lib/auth";
@@ -64,4 +64,120 @@ export async function addCandidateAction(roleId: string, formData: FormData) {
 
   revalidatePath(`/coordinator/roles/${roleId}`);
   redirect(`/coordinator/candidates/${candidate.id}`);
+}
+
+export async function advanceCandidateAction(candidateId: string) {
+  const user = await requireCoordinatorUser();
+  const detailPath = `/coordinator/candidates/${candidateId}`;
+
+  const candidate = await prisma.candidate.findUniqueOrThrow({
+    where: { id: candidateId },
+    include: {
+      role: {
+        include: {
+          rounds: {
+            orderBy: { order: "asc" }
+          }
+        }
+      },
+      currentRound: true
+    }
+  });
+
+  requireRoleCoordinator(user, candidate.role);
+
+  if (candidate.status !== CandidateStatus.Active) {
+    redirectWithError(detailPath, "Only active candidates can be advanced.");
+  }
+
+  const completedCurrentRoundFeedback = await prisma.interview.count({
+    where: {
+      candidateId: candidate.id,
+      roundId: candidate.currentRoundId,
+      status: InterviewStatus.Completed,
+      feedback: {
+        isNot: null
+      }
+    }
+  });
+
+  if (completedCurrentRoundFeedback === 0) {
+    redirectWithError(
+      detailPath,
+      "Candidate can advance only after completed feedback exists for the current round."
+    );
+  }
+
+  const nextRound = candidate.role.rounds.find(
+    (round) => round.order > candidate.currentRound.order
+  );
+
+  if (!nextRound) {
+    redirectWithError(
+      detailPath,
+      "There is no next round. Mark the candidate as Hired, Rejected, or Withdrawn instead."
+    );
+  }
+
+  await prisma.$transaction([
+    prisma.candidate.update({
+      where: { id: candidate.id },
+      data: { currentRoundId: nextRound.id }
+    }),
+    prisma.interview.updateMany({
+      where: {
+        candidateId: candidate.id,
+        roundId: candidate.currentRoundId,
+        status: InterviewStatus.Scheduled
+      },
+      data: { status: InterviewStatus.Cancelled }
+    })
+  ]);
+
+  revalidatePath(detailPath);
+  redirect(`${detailPath}?advanced=1`);
+}
+
+export async function setCandidateTerminalStatusAction(
+  candidateId: string,
+  status: CandidateStatus
+) {
+  const user = await requireCoordinatorUser();
+  const detailPath = `/coordinator/candidates/${candidateId}`;
+
+  if (
+    status !== CandidateStatus.Hired &&
+    status !== CandidateStatus.Rejected &&
+    status !== CandidateStatus.Withdrawn
+  ) {
+    redirectWithError(detailPath, "Candidate can only be marked Hired, Rejected, or Withdrawn.");
+  }
+
+  const candidate = await prisma.candidate.findUniqueOrThrow({
+    where: { id: candidateId },
+    include: { role: true }
+  });
+
+  requireRoleCoordinator(user, candidate.role);
+
+  if (candidate.status !== CandidateStatus.Active) {
+    redirectWithError(detailPath, "This candidate is already in a terminal status.");
+  }
+
+  await prisma.$transaction([
+    prisma.candidate.update({
+      where: { id: candidate.id },
+      data: { status }
+    }),
+    prisma.interview.updateMany({
+      where: {
+        candidateId: candidate.id,
+        status: InterviewStatus.Scheduled
+      },
+      data: { status: InterviewStatus.Cancelled }
+    })
+  ]);
+
+  revalidatePath(detailPath);
+  redirect(`${detailPath}?decision=${status}`);
 }
