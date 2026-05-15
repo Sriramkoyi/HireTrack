@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { RoleStatus } from "@prisma/client";
 import { addCandidateAction } from "@/app/coordinator/candidates/actions";
 import {
   addEvaluationAreaAction,
-  addRoundAction
+  addRoundAction,
+  updateRoleStatusAction
 } from "@/app/coordinator/roles/actions";
 import { requireCoordinatorUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -16,6 +18,7 @@ type RoleDetailPageProps = {
   }>;
   searchParams?: Promise<{
     error?: string;
+    statusUpdated?: string;
   }>;
 };
 
@@ -58,6 +61,8 @@ export default async function RoleDetailPage({
   const addRoundForRole = addRoundAction.bind(null, role.id);
   const addEvaluationAreaForRole = addEvaluationAreaAction.bind(null, role.id);
   const addCandidateForRole = addCandidateAction.bind(null, role.id);
+  const closeRole = updateRoleStatusAction.bind(null, role.id, RoleStatus.Closed);
+  const reopenRole = updateRoleStatusAction.bind(null, role.id, RoleStatus.Open);
 
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
@@ -73,14 +78,41 @@ export default async function RoleDetailPage({
             {role.description || "No description provided."}
           </p>
         </div>
-        <div className="rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
-          {role._count.candidates} candidates
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="rounded-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+            {role._count.candidates} candidates
+          </div>
+          {role.status === "Open" ? (
+            <form action={closeRole}>
+              <button
+                className="rounded-md border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-800"
+                type="submit"
+              >
+                Close role
+              </button>
+            </form>
+          ) : (
+            <form action={reopenRole}>
+              <button
+                className="rounded-md bg-blue-700 px-4 py-3 text-sm font-medium text-white"
+                type="submit"
+              >
+                Reopen role
+              </button>
+            </form>
+          )}
         </div>
       </div>
 
       {query?.error ? (
         <div className="mt-5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {query.error}
+        </div>
+      ) : null}
+
+      {query?.statusUpdated ? (
+        <div className="mt-5 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+          Role status updated to {query.statusUpdated}.
         </div>
       ) : null}
 

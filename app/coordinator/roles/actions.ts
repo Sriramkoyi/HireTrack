@@ -1,6 +1,6 @@
 "use server";
 
-import { Prisma } from "@prisma/client";
+import { Prisma, RoleStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireCoordinatorUser } from "@/lib/auth";
@@ -133,4 +133,27 @@ export async function addEvaluationAreaAction(roleId: string, formData: FormData
   });
 
   revalidatePath(`/coordinator/roles/${roleId}`);
+}
+
+export async function updateRoleStatusAction(roleId: string, status: RoleStatus) {
+  const user = await requireCoordinatorUser();
+  const role = await prisma.jobRole.findUniqueOrThrow({
+    where: { id: roleId },
+    select: { id: true, coordinatorId: true }
+  });
+
+  requireRoleCoordinator(user, role);
+
+  if (status !== RoleStatus.Open && status !== RoleStatus.Closed) {
+    redirectWithError(`/coordinator/roles/${roleId}`, "Role status must be Open or Closed.");
+  }
+
+  await prisma.jobRole.update({
+    where: { id: role.id },
+    data: { status }
+  });
+
+  revalidatePath(`/coordinator/roles/${roleId}`);
+  revalidatePath("/coordinator/roles");
+  redirect(`/coordinator/roles/${roleId}?statusUpdated=${status}`);
 }
